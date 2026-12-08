@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Akademik Ajan Ofisi</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="logo">🎼</span>
+      <div>
+        <h1>Akademik Ajan Ofisi</h1>
+        <small>Orkestra Şefi ve uzman ekibi makalenizi birlikte yazar</small>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="mode" class="badge">…</span>
+      <span id="phase" class="phase">Hazır</span>
+    </div>
+  </header>
+
+  <main>
+    <section id="office-wrap">
+      <div id="office"></div>
+      <div class="legend">
+        <span><i class="dot idle"></i>Beklemede</span>
+        <span><i class="dot thinking"></i>Düşünüyor</span>
+        <span><i class="dot writing"></i>Yazıyor</span>
+        <span><i class="dot reviewing"></i>Denetliyor</span>
+        <span><i class="dot done"></i>Bitti</span>
+      </div>
+      <div class="hint">Sürükle: döndür · Tekerlek: yakınlaş · Bir ajana tıkla: çıktısını gör</div>
+    </section>
+
+    <aside id="panel">
+      <nav class="tabs">
+        <button data-tab="brief" class="active">Brifing</button>
+        <button data-tab="paper">Makale</button>
+        <button data-tab="review">Hakem</button>
+        <button data-tab="log">Akış</button>
+      </nav>
+
+      <div class="tab active" id="tab-brief">
+        <form id="brief">
+          <label>Konu *<input name="topic" required placeholder="Örn. Üniversite öğrencilerinde dijital okuryazarlık ve akademik başarı" /></label>
+          <label>Araştırma sorusu / amaç<textarea name="question" rows="2"></textarea></label>
+          <div class="row">
+            <label>Hedef dergi / biçim<input name="journal" placeholder="APA 7, SSCI dergi…" /></label>
+            <label>Dil<select name="language"><option>Türkçe</option><option>English</option></select></label>
+          </div>
+          <label>Yöntem notları<textarea name="methods" rows="3" placeholder="Desen, örneklem, ölçekler, analizler…"></textarea></label>
+          <label>Veriler ve sonuçlar<textarea name="results" rows="4" placeholder="Elinizdeki sayılar, tablolar, istatistikler. Ajanlar bunların dışına çıkmaz."></textarea></label>
+          <label>Kaynaklar (yalnızca bunlar kullanılır)<textarea name="references" rows="3" placeholder="Yazar (Yıl). Başlık. Dergi…"></textarea></label>
+          <div class="row">
+            <label>Hakem tur sayısı<select name="max_rounds"><option>1</option><option selected>2</option><option>3</option></select></label>
+            <button type="button" id="sample" class="ghost">Örnekle doldur</button>
+          </div>
+          <button type="submit" id="start" class="primary">▶ Ekibi çalıştır</button>
+        </form>
+        <div id="plan" class="card hidden"></div>
+      </div>
+
+      <div class="tab" id="tab-paper">
+        <div class="toolbar">
+          <span id="paper-title">Henüz makale yok</span>
+          <a id="download" class="primary small hidden" download>⬇ .md indir</a>
+        </div>
+        <div id="paper"></div>
+      </div>
+
+      <div class="tab" id="tab-review"><div id="reviews"><p class="muted">Hakem raporları burada görünecek.</p></div></div>
+      <div class="tab" id="tab-log"><ul id="log"></ul></div>
+    </aside>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
