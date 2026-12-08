@@ -7,8 +7,9 @@ const ALL = [CFG.conductor, ...CFG.writers, CFG.reviewer];
 const byId = Object.fromEntries(ALL.map((a) => [a.id, a]));
 const ORDER = ["Özet", ...CFG.writers.map((w) => w.section).filter((s) => s !== "Özet")];
 
-$("#mode").textContent = cfgRes.demo ? "DEMO MODU (API anahtarı yok)" : `CANLI · ${cfgRes.model}`;
-$("#mode").classList.add(cfgRes.demo ? "demo" : "live");
+$("#demo-note").textContent = cfgRes.demo
+  ? "Demo modu: hazır metinlerle çalışır, Claude kullanılmaz. Ofisin ve ekibin nasıl çalıştığını göstermek içindir."
+  : `API modu: ${cfgRes.model} ile API anahtarı üzerinden çalışır.`;
 
 const office = new Office($("#office"), CFG, (id) => {
   const a = byId[id];
@@ -17,6 +18,96 @@ const office = new Office($("#office"), CFG, (id) => {
   else showTab("log");
   office.say(id, a.title, 2000);
 });
+
+// ---------- Claude hesabı ve kurulum ----------
+let pollTimer = null;
+function setBadge(text, cls) {
+  const m = $("#mode");
+  m.textContent = text;
+  m.className = "badge " + cls;
+}
+function mark(id, ok) { document.getElementById(id).classList.toggle("ok", !!ok); }
+
+async function refreshAccount() {
+  let st;
+  try { st = await fetch("/api/claude/status").then((r) => r.json()); } catch { return; }
+  const box = $("#acct-state"), login = $("#login");
+  mark("st-cli", st.installed);
+  $("#cli-help").classList.toggle("hidden", st.installed);
+  mark("st-login", st.loggedIn && st.subscription);
+  mark("st-plugin", st.pluginInstalled);
+  mark("st-run", st.officeConnected);
+  $("#install").classList.toggle("hidden", !st.installed || st.pluginInstalled);
+
+  if (!st.installed) {
+    box.className = "acct-state warn";
+    box.textContent = "Claude Code bulunamadı. Önce 1. adımı tamamlayın.";
+    login.classList.add("hidden");
+    setBadge("Claude bağlı değil", "demo");
+  } else if (st.loggedIn && st.subscription) {
+    box.className = "acct-state ok";
+    box.textContent = "✓ Claude aboneliği bağlı" + (st.email ? ` · ${st.email}` : "") + (st.subscriptionType ? ` · ${st.subscriptionType}` : "");
+    login.classList.add("hidden");
+    $("#login-hint").classList.add("hidden");
+    setBadge("Claude aboneliği bağlı ✓", "live");
+  } else {
+    box.className = "acct-state warn";
+    box.textContent = st.loggedIn
+      ? `Claude Code şu an abonelik dışı bir yöntemle giriş yapmış (${st.authMethod}). Aboneliğinizle çalışmak için giriş yapın.`
+      : "Henüz giriş yapılmadı.";
+    login.classList.remove("hidden");
+    login.disabled = !!st.loginRunning;
+    login.textContent = st.loginRunning ? "Tarayıcıda giriş bekleniyor…" : "🔐 Claude hesabımla giriş yap";
+    setBadge("Claude bağlı değil", "demo");
+  }
+  if (st.apiKeyInEnv) {
+    const h = $("#login-hint");
+    h.classList.remove("hidden");
+    h.textContent = "Uyarı: bilgisayarınızda ANTHROPIC_API_KEY tanımlı. Claude Code bu anahtarı aboneliğin önüne koyar; abonelikle çalışmak için bu değişkeni kaldırın.";
+  }
+}
+
+$("#login").onclick = async () => {
+  const btn = $("#login"), hint = $("#login-hint");
+  btn.disabled = true;
+  btn.textContent = "Giriş sayfası açılıyor…";
+  const r = await fetch("/api/claude/login", { method: "POST" }).then((x) => x.json()).catch(() => ({ ok: false }));
+  hint.classList.remove("hidden");
+  if (!r.ok) {
+    hint.textContent = r.error || "Giriş başlatılamadı. Terminalde şu komutu çalıştırın: claude auth login";
+    btn.disabled = false;
+    return;
+  }
+  hint.replaceChildren(document.createTextNode("Tarayıcınızda Claude giriş sayfası açıldı. Pro/Max hesabınızla onaylayın. "));
+  if (r.url) {
+    const a = document.createElement("a");
+    a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Sayfa açılmadıysa buraya tıklayın.";
+    hint.appendChild(a);
+  }
+  clearInterval(pollTimer);
+  pollTimer = setInterval(refreshAccount, 2000);
+};
+
+$("#install").onclick = async () => {
+  const btn = $("#install");
+  btn.disabled = true;
+  btn.textContent = "Kuruluyor…";
+  const r = await fetch("/api/claude/install-plugin", { method: "POST" }).then((x) => x.json()).catch(() => ({ ok: false, log: "" }));
+  btn.disabled = false;
+  btn.textContent = r.ok ? "✓ Kuruldu" : "⬇ Tekrar dene";
+  if (!r.ok) alert("Eklenti kurulamadı:\n" + (r.log || ""));
+  refreshAccount();
+};
+
+document.querySelectorAll(".copy").forEach((b) => (b.onclick = () => {
+  navigator.clipboard?.writeText(b.dataset.copy);
+  b.textContent = "Kopyalandı";
+  setTimeout(() => (b.textContent = "Kopyala"), 1500);
+}));
+document.querySelectorAll("[data-goto]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.goto); }));
+
+refreshAccount();
+setInterval(refreshAccount, 8000);
 
 // ---------- sekmeler ----------
 function showTab(name) {
@@ -109,13 +200,7 @@ $("#brief").onsubmit = async (e) => {
   data.max_rounds = Number(data.max_rounds);
   $("#start").disabled = true;
   $("#start").textContent = "Ekip çalışıyor…";
-  $("#paper").innerHTML = "";
-  $("#reviews").innerHTML = "";
-  $("#log").innerHTML = "";
-  $("#download").classList.add("hidden");
-  $("#plan").classList.add("hidden");
-  progressDone = 0;
-  ALL.forEach((a) => office.setStatus(a.id, "idle"));
+  clearUI();
 
   const res = await fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
   if (!res.ok) { alert((await res.json()).detail); resetBtn(); return; }
@@ -129,8 +214,35 @@ $("#brief").onsubmit = async (e) => {
 
 function resetBtn() {
   $("#start").disabled = false;
-  $("#start").textContent = "▶ Ekibi yeniden çalıştır";
+  $("#start").textContent = "▶ Demoyu yeniden çalıştır";
 }
+
+function clearUI() {
+  $("#paper").innerHTML = "";
+  $("#reviews").innerHTML = "";
+  $("#log").innerHTML = "";
+  $("#download").classList.add("hidden");
+  $("#plan").classList.add("hidden");
+  $("#paper-title").textContent = "Henüz makale yok";
+  progressDone = 0;
+  title = "Akademik Ajan Ofisi";
+  ALL.forEach((a) => office.setStatus(a.id, "idle"));
+  office.setBoard(title, "Brifing bekleniyor…", 0);
+}
+
+// ---------- Claude Code oturumundan canlı akış ----------
+const live = new EventSource("/api/live/events");
+live.onmessage = (m) => {
+  const ev = JSON.parse(m.data);
+  if (ev.type === "reset") {
+    clearUI();
+    phase("Claude Code oturumu bağlı");
+    office.setBoard(title, "Claude Code oturumu bağlandı", 0.02);
+    refreshAccount();
+    return;
+  }
+  handle(ev, null, null);
+};
 
 function handle(ev, runId, es) {
   switch (ev.type) {
@@ -197,7 +309,7 @@ function handle(ev, runId, es) {
       break;
     }
     case "done":
-      $("#download").href = `/api/runs/${runId}/markdown`;
+      $("#download").href = ev.url;
       $("#download").download = ev.file;
       $("#download").classList.remove("hidden");
       office.setBoard(title, "Makale hazır! 🎉", 1);
@@ -210,7 +322,7 @@ function handle(ev, runId, es) {
       office.setStatus(CFG.conductor.id, "idle", "Bir sorun çıktı");
       break;
     case "end":
-      es.close();
+      es?.close();
       resetBtn();
       break;
   }

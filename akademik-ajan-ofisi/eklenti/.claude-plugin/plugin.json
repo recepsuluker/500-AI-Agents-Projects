@@ -1,0 +1,14 @@
+{
+  "name": "akademik-ofis",
+  "version": "1.0.0",
+  "description": "Orkestra Şefi, bölüm uzmanları ve Hakemden oluşan akademik makale yazım ekibi. 3D ofiste canlı izlenir.",
+  "author": {
+    "name": "Akademik Ajan Ofisi"
+  },
+  "keywords": [
+    "akademik",
+    "makale",
+    "multi-agent",
+    "academic-writing"
+  ]
+}

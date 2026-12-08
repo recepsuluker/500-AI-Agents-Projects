@@ -13,11 +13,12 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import canli
 from .llm import make_llm
 from .orchestrator import CONFIG, Orchestrator
 
@@ -26,6 +27,17 @@ OUT = ROOT / "ciktilar"
 OUT.mkdir(exist_ok=True)
 
 app = FastAPI(title="Akademik Ajan Ofisi")
+
+
+@app.middleware("http")
+async def only_local_pages(request: Request, call_next):
+    """Başka web sitelerinin bu yerel sunucuya istek atmasını engeller (giriş/kurulum düğmeleri yerel çalışır)."""
+    origin = request.headers.get("origin")
+    if request.method != "GET" and origin:
+        host = origin.split("://", 1)[-1].split(":")[0]
+        if host not in ("127.0.0.1", "localhost"):
+            return PlainTextResponse("Yalnızca yerel sayfadan erişilebilir.", status_code=403)
+    return await call_next(request)
 llm = make_llm()
 
 
@@ -46,6 +58,7 @@ class Run:
         self.cond = asyncio.Condition()
         self.done = False
         self.markdown = ""
+        self.start = 0  # yeni aboneler bu olaydan itibaren dinler (canlı kanal sıfırlanınca ilerler)
 
     async def emit(self, ev: dict[str, Any]) -> None:
         async with self.cond:
@@ -54,11 +67,55 @@ class Run:
 
 
 RUNS: dict[str, Run] = {}
+LIVE = canli.Live(Run)
 
 
 @app.get("/api/config")
 def config() -> dict[str, Any]:
     return {"agents": CONFIG, "demo": llm.demo, "model": getattr(llm, "model", "demo")}
+
+
+# ---------- Claude hesabı (Claude Code'un kendi girişi) ----------
+@app.get("/api/claude/status")
+async def claude_status() -> dict[str, Any]:
+    st = await canli.auth_status()
+    st["officeConnected"] = time.time() - LIVE.connected_at < 600
+    st["pluginInstalled"] = await canli.plugin_installed() if st.get("installed") else False
+    st["folder"] = str(ROOT)
+    return st
+
+
+@app.post("/api/claude/install-plugin")
+async def claude_install_plugin() -> dict[str, Any]:
+    return await canli.install_plugin()
+
+
+@app.post("/api/claude/login")
+async def claude_login() -> dict[str, Any]:
+    return await canli.start_login()
+
+
+# ---------- Claude Code eklentisinden gelen canlı olaylar ----------
+@app.post("/api/hook")
+async def hook(request: Request) -> dict[str, bool]:
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(400, "JSON bekleniyor")
+    await LIVE.handle(payload)
+    return {"ok": True}
+
+
+@app.get("/api/live/events")
+async def live_events() -> StreamingResponse:
+    return sse(LIVE.run)
+
+
+@app.get("/api/live/markdown")
+def live_markdown() -> PlainTextResponse:
+    if not LIVE.markdown:
+        raise HTTPException(404, "Makale henüz hazır değil.")
+    return PlainTextResponse(LIVE.markdown, media_type="text/markdown; charset=utf-8")
 
 
 @app.post("/api/runs")
@@ -75,7 +132,7 @@ async def start(brief: Brief) -> dict[str, str]:
             slug = re.sub(r"[^\w-]+", "-", brief.topic.lower())[:40].strip("-") or "makale"
             path = OUT / f"{time.strftime('%Y%m%d-%H%M')}-{slug}-{run_id[:4]}.md"
             path.write_text(run.markdown, "utf-8")
-            await run.emit({"type": "done", "markdown": run.markdown, "file": path.name})
+            await run.emit({"type": "done", "markdown": run.markdown, "file": path.name, "url": f"/api/runs/{run_id}/markdown"})
         except Exception as e:
             await run.emit({"type": "error", "text": f"{type(e).__name__}: {e}"})
         finally:
@@ -91,9 +148,12 @@ async def events(run_id: str) -> StreamingResponse:
     run = RUNS.get(run_id)
     if not run:
         raise HTTPException(404, "Çalıştırma bulunamadı.")
+    return sse(run)
 
+
+def sse(run: Run) -> StreamingResponse:
     async def stream():
-        i = 0
+        i = run.start
         while True:
             async with run.cond:
                 if i >= len(run.events):

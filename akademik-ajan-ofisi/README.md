@@ -43,32 +43,50 @@ Akademisyen brifingi ─► Şef: plan
 - Şef, akademisyenin tamamlaması gereken eksikleri makalenin sonunda listeler.
 - Çıktı bir **taslaktır**; akademisyen okuyup sahiplenmelidir.
 
-## Çalıştırma
+## Akademisyenin bilgisayarında kurulum (Claude aboneliği ile)
 
-```bash
-cd akademik-ajan-ofisi
-cp .env.example .env        # ANTHROPIC_API_KEY'i yazın (boş bırakırsanız DEMO modunda çalışır)
-./baslat.sh                 # http://localhost:8000
+Ekip, **Claude Code içinde bir eklenti** olarak çalışır; kullanım akademisyenin kendi **Claude Pro/Max aboneliğinden** düşer. Giriş Claude Code'un kendi giriş ekranıyla yapılır, bu uygulama hiçbir şifre, token veya API anahtarı görmez.
+
+**Gerekenler:** Python 3.10+ ve [Claude Code](https://claude.com/claude-code).
+
+1. Paketi açın ve başlatın:
+   - macOS / Linux: `./baslat.sh`
+   - Windows: `baslat.bat` dosyasına çift tıklayın
+   Tarayıcıda 3D ofis açılır (`http://127.0.0.1:8000`).
+2. **Başla** sekmesinde **"🔐 Claude hesabımla giriş yap"** düğmesine basın. Claude'un giriş sayfası açılır; Pro/Max hesabınızla onaylayın. (Terminalden de yapılabilir: `claude auth login`)
+3. **"⬇ Eklentiyi kur"** düğmesine basın. (Terminalden: `claude plugin marketplace add <bu klasör>` ve `claude plugin install akademik-ofis@akademik-ajan-ofisi`)
+4. Makale klasörünüzde terminal açın ve yazın:
+   ```bash
+   claude "/akademik-ofis:makale"
+   ```
+   Şef konuyu, verileri ve kaynakları sorar; ekip çalışırken 3D ofis canlı hareket eder. Sonuç `makale/MAKALE.md` dosyasına yazılır ve ofisten de indirilebilir.
+
+> Not: Bilgisayarda `ANTHROPIC_API_KEY` tanımlıysa Claude Code aboneliğin yerine o anahtarı kullanır. Ofis bu durumda uyarı gösterir.
+
+### Makale klasörü
+
+```
+makale/
+├── brifing.md          # akademisyenin bilgileri (Şef sorarak oluşturur)
+├── plan.json           # Şefin planı
+├── bolumler/           # her uzmanın bölümü
+├── hakem/tur-N.json    # hakem raporları
+└── MAKALE.md           # birleştirilmiş son makale
 ```
 
-Elle çalıştırmak isterseniz:
+## Demo modu (Claude olmadan gösterim)
 
-```bash
-pip install -r requirements.txt
-export ANTHROPIC_API_KEY=...          # yoksa demo modu
-uvicorn backend.server:app --port 8000
-```
+**Demo** sekmesinde **"Örnekle doldur"** ve **"▶ Demoyu çalıştır"**. Hazır metinlerle çalışır; müşteriye ofisi göstermek içindir. Demo hakemi bile kasıtlı bir tutarsızlığı (n=120 / n=118) yakalayıp düzelttirir.
 
-Tarayıcıda **Brifing** sekmesinde **"Örnekle doldur"** ve ardından **"▶ Ekibi çalıştır"** düğmesine basın.
-
-- **Demo modu:** API anahtarı yoksa hazır metinlerle çalışır. 3D ofisi ve akışı müşteriye göstermek için idealdir; demo hakemi bile kasıtlı bir tutarsızlığı (n=120 / n=118) yakalayıp düzelttirir.
-- **Canlı mod:** Claude (`claude-opus-5-5`) ile gerçek yazım yapılır. Model ve düşünme derinliği `.env` içinden değiştirilebilir (`MODEL`, `WRITER_EFFORT`, `REVIEW_EFFORT`).
-
-Biten makaleler `ciktilar/` klasörüne de kaydedilir.
+İsterseniz `.env` dosyasına bir `ANTHROPIC_API_KEY` yazarak Demo sekmesini API üzerinden gerçek yazımla da çalıştırabilirsiniz (bu, aboneliğe değil API hesabına faturalanır).
 
 ## Yeni bir müşteriye uyarlama
 
-Ajan kadrosunun tamamı tek bir dosyada: [`config/agents.json`](config/agents.json)
+Ajan kadrosunun tamamı tek bir dosyada: [`config/agents.json`](config/agents.json). Değiştirdikten sonra eklentiyi yeniden üretin:
+
+```bash
+python3 araclar/eklenti_olustur.py
+```
 
 - İsim, unvan, renk, masa konumu ve sistem talimatı değiştirilebilir.
 - Yeni bir uzman eklemek için `writers` listesine bir kayıt ekleyin (`section` ve `depends_on` alanlarıyla). 3D ofis masayı otomatik oluşturur.
@@ -79,15 +97,19 @@ Ajan kadrosunun tamamı tek bir dosyada: [`config/agents.json`](config/agents.js
 ```
 akademik-ajan-ofisi/
 ├── config/agents.json      # ajan kadrosu (müşteriye göre değişen tek dosya)
+├── eklenti/                # Claude Code eklentisi (agents.json'dan üretilir)
+├── araclar/eklenti_olustur.py
+├── .claude-plugin/marketplace.json
 ├── backend/
 │   ├── orchestrator.py     # Orkestra Şefi: plan, paralel yazım, hakem döngüsü
 │   ├── llm.py              # Claude istemcisi + demo istemcisi
+│   ├── canli.py            # Claude hesabı, eklenti kurulumu, canlı ofis olayları
 │   └── server.py           # FastAPI: API + canlı olay akışı (SSE)
 ├── frontend/
 │   ├── index.html, style.css, app.js
 │   ├── office.js           # three.js 3D ofis
 │   └── vendor/             # three.js (yerel kopya, internet gerekmez)
-├── baslat.sh
+├── baslat.sh / baslat.bat
 └── requirements.txt
 ```
 
