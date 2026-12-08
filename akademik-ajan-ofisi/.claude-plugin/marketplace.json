@@ -1,0 +1,15 @@
+{
+  "name": "akademik-ajan-ofisi",
+  "owner": {
+    "name": "Akademik Ajan Ofisi"
+  },
+  "description": "Akademisyenler için çok ajanlı makale yazım ekibi",
+  "plugins": [
+    {
+      "name": "akademik-ofis",
+      "source": "./eklenti",
+      "description": "Akademik makale yazım ekibi",
+      "version": "1.0.0"
+    }
+  ]
+}
